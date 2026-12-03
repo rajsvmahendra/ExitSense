@@ -25,13 +25,13 @@ val hasReleaseKeystore = keystorePropertiesFile.exists().also { exists ->
 
 android {
     namespace = "com.rajsv.exitsense"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.rajsv.exitsense"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 1
+        targetSdk = 36
+        versionCode = 2
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
