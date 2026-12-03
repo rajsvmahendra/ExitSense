@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Lost & Found Item Images — owner-scoped storage paths.
+    // Note: Cloud Storage uploads remain deferred in the app until Storage
+    // is provisioned for this Firebase project.
+    match /lost_found/{ownerUid}/{postId}/{imageId} {
+      // Only signed-in users can view item images
+      allow read: if request.auth != null;
+
+      // Only the owning authenticated user can upload compressed images under their UID path
+      allow create: if request.auth != null
+                    && request.auth.uid == ownerUid
+                    && postId.size() > 0 && postId.size() <= 128
+                    && imageId.size() > 0 && imageId.size() <= 128
+                    && request.resource != null
+                    && request.resource.size > 0
+                    && request.resource.size <= 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+
+      // Uploaded images are immutable; only the owning user may delete them
+      allow update: if false;
+      allow delete: if request.auth != null
+                    && request.auth.uid == ownerUid;
+    }
+
+    // Explicit default deny for all other Storage paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

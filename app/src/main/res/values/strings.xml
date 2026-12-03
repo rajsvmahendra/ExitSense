@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">ExitSense</string>
+    <!-- default_web_client_id is generated at build time from app/google-services.json -->
+</resources>

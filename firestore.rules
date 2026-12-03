@@ -1,0 +1,612 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // SECURITY HELPER FUNCTIONS
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function postExists(postId) {
+      return exists(/databases/$(database)/documents/lost_found_posts/$(postId));
+    }
+
+    function getPost(postId) {
+      return get(/databases/$(database)/documents/lost_found_posts/$(postId));
+    }
+
+    function conversationExists(convId) {
+      return exists(/databases/$(database)/documents/conversations/$(convId));
+    }
+
+    function getConversation(convId) {
+      return get(/databases/$(database)/documents/conversations/$(convId));
+    }
+
+    // Server-authoritative timestamp validations:
+    // Requires FieldValue.serverTimestamp() / REQUEST_TIME for all protected lifecycle fields.
+    function isServerTimestamp(val) {
+      return val == request.time;
+    }
+
+    // Validates that existing or stored timestamps are valid Firestore timestamps or legacy numbers
+    function isStoredTime(val) {
+      return (val is timestamp) || (val is number && val > 0);
+    }
+
+    // Monotonic progression check supporting Firestore Timestamp values and legacy numbers
+    function isMonotonic(newVal, baseVal) {
+      return baseVal == null
+        || (newVal == request.time && baseVal == request.time)
+        || (newVal == request.time && baseVal is timestamp && newVal >= baseVal)
+        || (newVal == request.time && baseVal is number && newVal.toMillis() >= baseVal)
+        || (newVal is timestamp && baseVal is timestamp && newVal >= baseVal)
+        || (newVal is timestamp && baseVal is number && newVal.toMillis() >= baseVal)
+        || (newVal is number && baseVal is timestamp && newVal >= baseVal.toMillis())
+        || (newVal is number && baseVal is number && newVal >= baseVal);
+    }
+
+    // Status transition lifecycle for Lost & Found Posts:
+    // - ACTIVE can move to IN_CONTACT, RETURNED, or CLOSED
+    // - IN_CONTACT can move to ACTIVE, RETURNED, or CLOSED
+    // - CLOSED can only reopen to ACTIVE
+    // - RETURNED is terminal; cannot transition to any other status
+    function isValidPostStatusTransition(currentStatus, newStatus) {
+      return currentStatus == newStatus
+        || (currentStatus == 'ACTIVE' && newStatus in ['IN_CONTACT', 'RETURNED', 'CLOSED'])
+        || (currentStatus == 'IN_CONTACT' && newStatus in ['ACTIVE', 'RETURNED', 'CLOSED'])
+        || (currentStatus == 'CLOSED' && newStatus == 'ACTIVE');
+    }
+
+    // Status transition lifecycle for Conversations:
+    // - ACTIVE can move to ARCHIVED or CLOSED
+    // - ARCHIVED can move to ACTIVE or CLOSED
+    // - CLOSED is terminal; cannot transition back to ACTIVE or ARCHIVED
+    function isValidConversationStatusTransition(currentStatus, newStatus) {
+      return currentStatus == newStatus
+        || (currentStatus == 'ACTIVE' && newStatus in ['ARCHIVED', 'CLOSED'])
+        || (currentStatus == 'ARCHIVED' && newStatus in ['ACTIVE', 'CLOSED']);
+    }
+
+    // Verify user profile exists in Firestore and publicId matches the registered profile.
+    // MANDATORY UNIQUENESS ENFORCEMENT:
+    // The public ID reservation MUST exist in /public_ids/{publicId} and MUST belong to the user.
+    function userProfileMatchesPublicId(uid, publicId) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && 'publicId' in get(/databases/$(database)/documents/users/$(uid)).data
+        && get(/databases/$(database)/documents/users/$(uid)).data.publicId == publicId
+        && exists(/databases/$(database)/documents/public_ids/$(publicId))
+        && get(/databases/$(database)/documents/public_ids/$(publicId)).data.uid == uid;
+    }
+
+    // Validate core post fields, data types, and strict field whitelist
+    function isValidPostData(data) {
+      return data.keys().hasOnly([
+          'id', 'type', 'title', 'description', 'category', 'imageUrls',
+          'location', 'eventTime', 'createdAt', 'updatedAt', 'createdByUid',
+          'creatorPublicId', 'posterDisplayName', 'status', 'linkedPostId',
+          'matchStatus', 'returnedByPublicId', 'returnedToPublicId', 'returnedAt',
+          'returnId'
+        ])
+        && data.keys().hasAll([
+          'type', 'title', 'category', 'location', 'eventTime',
+          'createdAt', 'updatedAt', 'createdByUid', 'creatorPublicId',
+          'status', 'matchStatus'
+        ])
+        && data.type in ['LOST', 'FOUND']
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.category is string
+        && data.category.size() > 0
+        && data.category.size() <= 50
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 2000))
+        && (!('imageUrls' in data) || data.imageUrls is list)
+        && data.location is map
+        && data.location.keys().hasOnly(['latitude', 'longitude', 'displayName', 'accuracy', 'geohash'])
+        && data.location.latitude is number
+        && data.location.longitude is number
+        && data.location.displayName is string
+        && data.eventTime is number
+        && data.eventTime > 0
+        && data.eventTime <= request.time.toMillis()
+        && isStoredTime(data.createdAt)
+        && isStoredTime(data.updatedAt)
+        && data.createdByUid is string
+        && data.creatorPublicId is string
+        && data.creatorPublicId.size() >= 5
+        && (!('posterDisplayName' in data) || data.posterDisplayName == null || (data.posterDisplayName is string && data.posterDisplayName.size() <= 100))
+        && data.status in ['ACTIVE', 'IN_CONTACT', 'RETURNED', 'CLOSED']
+        && data.matchStatus in ['NONE', 'POSSIBLE_MATCH', 'CONFIRMED_LINK']
+        && (!('linkedPostId' in data) || data.linkedPostId == null || data.linkedPostId is string)
+        && (!('returnedByPublicId' in data) || data.returnedByPublicId == null || data.returnedByPublicId is string)
+        && (!('returnedToPublicId' in data) || data.returnedToPublicId == null || data.returnedToPublicId is string)
+        && (!('returnedAt' in data) || data.returnedAt == null || isStoredTime(data.returnedAt))
+        && (!('returnId' in data) || data.returnId == null || (data.returnId is string && data.returnId.size() > 0));
+    }
+
+    // =========================================================================
+    // 1. PUBLIC ID RESERVATIONS (MANDATORY UNIQUE IDENTIFIER REGISTRATION)
+    // =========================================================================
+    match /public_ids/{publicId} {
+      // Only the owning user can read their own public_id reservation record.
+      // Denying general reads and collection lists prevents resolving a publicId to another user's Firebase UID.
+      allow get: if isAuthenticated()
+                    && resource.data.uid == request.auth.uid;
+      allow list: if false;
+
+      // Only the first claimant can register a given publicId document.
+      // Firestore enforces document ID uniqueness across the collection.
+      allow create: if isAuthenticated()
+                    && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+                    && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+                    && request.resource.data.uid == request.auth.uid
+                    && isServerTimestamp(request.resource.data.createdAt)
+                    && !exists(/databases/$(database)/documents/public_ids/$(publicId));
+
+      // Public ID reservations are permanent, immutable, and non-transferable
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // 2. USER PROFILES (PRIVATE TO OWNER)
+    // =========================================================================
+    match /users/{userId} {
+      // PRIVACY HARDENING: Only the account owner can read their user profile.
+      // General authenticated users are prohibited from reading sensitive fields
+      // (email, phone, emergency contacts, nationality).
+      allow read: if isOwner(userId);
+
+      // User profile creation:
+      // - Authenticated owner only
+      // - Whitelist permitted fields (prevents arbitrary injection)
+      // - publicId must be string with size >= 5 (e.g. EXT-2026-XXXXX)
+      // - uid must match userId
+      // - MANDATORY RESERVATION: The public ID reservation MUST exist in
+      //   /public_ids/{publicId} and MUST belong to the authenticated caller (prevents ID hijacking).
+      allow create: if isOwner(userId)
+                    && request.resource.data.keys().hasAll(['publicId'])
+                    && request.resource.data.keys().hasOnly([
+                        'userId', 'uid', 'publicId', 'displayName', 'name', 'email',
+                        'photoUrl', 'phoneNumber', 'emergencyContact', 'nationality',
+                        'createdAt', 'updatedAt'
+                       ])
+                    && request.resource.data.publicId is string
+                    && request.resource.data.publicId.size() >= 5
+                    && (!('userId' in request.resource.data) || request.resource.data.userId == userId)
+                    && (!('uid' in request.resource.data) || request.resource.data.uid == userId)
+                    && (!('createdAt' in request.resource.data) || isServerTimestamp(request.resource.data.createdAt))
+                    && (!('updatedAt' in request.resource.data) || isServerTimestamp(request.resource.data.updatedAt))
+                    && exists(/databases/$(database)/documents/public_ids/$(request.resource.data.publicId))
+                    && get(/databases/$(database)/documents/public_ids/$(request.resource.data.publicId)).data.uid == request.auth.uid;
+
+      // User profile update:
+      // - Authenticated owner only
+      // - Whitelist permitted fields
+      // - publicId is STRICTLY IMMUTABLE once registered
+      // - uid / userId cannot be changed
+      // - Verified that reservation still belongs to this user
+      allow update: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly([
+                        'userId', 'uid', 'publicId', 'displayName', 'name', 'email',
+                        'photoUrl', 'phoneNumber', 'emergencyContact', 'nationality',
+                        'createdAt', 'updatedAt'
+                       ])
+                    && (
+                        // Normal immutable publicId path (must remain unchanged and reserved by caller)
+                        (('publicId' in resource.data)
+                          && resource.data.publicId is string
+                          && resource.data.publicId.size() >= 5
+                          && request.resource.data.publicId == resource.data.publicId
+                          && exists(/databases/$(database)/documents/public_ids/$(resource.data.publicId))
+                          && get(/databases/$(database)/documents/public_ids/$(resource.data.publicId)).data.uid == request.auth.uid)
+                        ||
+                        // One-time backfill for legacy pre-Recovery /users/{uid} docs missing a valid publicId
+                        ((!('publicId' in resource.data) || !(resource.data.publicId is string) || resource.data.publicId.size() < 5)
+                          && request.resource.data.publicId is string
+                          && request.resource.data.publicId.size() >= 5
+                          && exists(/databases/$(database)/documents/public_ids/$(request.resource.data.publicId))
+                          && get(/databases/$(database)/documents/public_ids/$(request.resource.data.publicId)).data.uid == request.auth.uid)
+                       )
+                    && (!('userId' in resource.data)
+                        ? (!('userId' in request.resource.data) || request.resource.data.userId == userId)
+                        : (!('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId))
+                    && (!('uid' in resource.data)
+                        ? (!('uid' in request.resource.data) || request.resource.data.uid == userId)
+                        : (!('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid))
+                    && (!('createdAt' in resource.data)
+                        ? (!('createdAt' in request.resource.data) || isServerTimestamp(request.resource.data.createdAt))
+                        : (!('createdAt' in request.resource.data) ? false : request.resource.data.createdAt == resource.data.createdAt))
+                    && (!('updatedAt' in request.resource.data) || isServerTimestamp(request.resource.data.updatedAt));
+
+      // User profile cannot be deleted to preserve accountability
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 3. LOST & FOUND POSTS
+    // =========================================================================
+    match /lost_found_posts/{postId} {
+      // Any authenticated user can read posts (active feed and post details)
+      allow read: if isAuthenticated();
+
+      // Only authenticated users can create their own post
+      // - Must start in ACTIVE status
+      // - creatorPublicId must match verified user profile AND unique reservation
+      // - Validate all required fields, data types, and strict whitelist
+      // - Cannot start with returnId or handover fields
+      allow create: if isAuthenticated()
+                    && request.resource.data.createdByUid == request.auth.uid
+                    && request.resource.data.status == 'ACTIVE'
+                    && isValidPostData(request.resource.data)
+                    && userProfileMatchesPublicId(request.auth.uid, request.resource.data.creatorPublicId)
+                    && isServerTimestamp(request.resource.data.createdAt)
+                    && isServerTimestamp(request.resource.data.updatedAt)
+                    && (!('returnId' in request.resource.data) || request.resource.data.returnId == null)
+                    && (!('returnedAt' in request.resource.data) || request.resource.data.returnedAt == null)
+                    && (!('returnedByPublicId' in request.resource.data) || request.resource.data.returnedByPublicId == null)
+                    && (!('returnedToPublicId' in request.resource.data) || request.resource.data.returnedToPublicId == null);
+
+      // Post update:
+      // - Protected immutable fields: createdByUid, creatorPublicId, type, createdAt, id
+      // - Strict whitelist and data type validation on all fields
+      // - Server timestamp required for updatedAt
+      // - Branch 1: General post management by creator (editing details, closing, reopening)
+      //             Transition to RETURNED is strictly prohibited via this branch
+      // - Branch 2: Atomic Mutual Return Handover Gate
+      //             Post transitions to RETURNED ONLY as part of an atomic batch with CONFIRMED return record
+      allow update: if isAuthenticated()
+                    && isValidPostData(request.resource.data)
+                    && request.resource.data.createdByUid == resource.data.createdByUid
+                    && request.resource.data.creatorPublicId == resource.data.creatorPublicId
+                    && request.resource.data.type == resource.data.type
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && (!('id' in request.resource.data) || request.resource.data.id == resource.data.id)
+                    && isServerTimestamp(request.resource.data.updatedAt)
+                    && (
+                        // Branch 1: General post management by creator
+                        (isOwner(resource.data.createdByUid)
+                         && request.resource.data.status != 'RETURNED'
+                         && isValidPostStatusTransition(resource.data.status, request.resource.data.status)
+                         && (!('returnId' in request.resource.data) ? !('returnId' in resource.data) : request.resource.data.returnId == resource.data.returnId)
+                         && (!('returnedAt' in request.resource.data) ? !('returnedAt' in resource.data) : request.resource.data.returnedAt == resource.data.returnedAt)
+                         && (!('returnedByPublicId' in request.resource.data) ? !('returnedByPublicId' in resource.data) : request.resource.data.returnedByPublicId == resource.data.returnedByPublicId)
+                         && (!('returnedToPublicId' in request.resource.data) ? !('returnedToPublicId' in resource.data) : request.resource.data.returnedToPublicId == resource.data.returnedToPublicId))
+                        ||
+                        // Branch 2: Atomic Mutual Return Handover Gate
+                        (request.resource.data.status == 'RETURNED'
+                         && resource.data.status in ['ACTIVE', 'IN_CONTACT']
+                         && ('returnId' in request.resource.data)
+                         && request.resource.data.returnId is string
+                         && request.resource.data.returnId.size() > 0
+                         && existsAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId))
+                         && getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.postId == postId
+                         && getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.status == 'CONFIRMED'
+                         && getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.reporterConfirmed == true
+                         && getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.finderConfirmed == true
+                         && (resource.data.type == 'LOST'
+                             ? getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.reporterUid == resource.data.createdByUid
+                             : getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.finderUid == resource.data.createdByUid)
+                         && (request.auth.uid == getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.reporterUid
+                             || request.auth.uid == getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.finderUid)
+                         && request.resource.data.returnedByPublicId == getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.finderPublicId
+                         && request.resource.data.returnedToPublicId == getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.reporterPublicId
+                         && isServerTimestamp(request.resource.data.returnedAt)
+                         && request.resource.data.returnedAt == getAfter(/databases/$(database)/documents/return_records/$(request.resource.data.returnId)).data.returnedAt
+                         && isMonotonic(request.resource.data.returnedAt, resource.data.createdAt))
+                       );
+
+      // Only post creator can delete, and ONLY if post has not entered recovery (not RETURNED or IN_CONTACT)
+      // Preserves recovery history and audit trail
+      allow delete: if isOwner(resource.data.createdByUid)
+                    && resource.data.status in ['ACTIVE', 'CLOSED'];
+    }
+
+    // =========================================================================
+    // 4. IN-APP RECOVERY CONVERSATIONS
+    // =========================================================================
+    match /conversations/{conversationId} {
+      // Only conversation participants can read the conversation
+      allow read: if isAuthenticated()
+                     && request.auth.uid in resource.data.participantUids;
+
+      // Creation requirements:
+      // - Exactly 2 distinct participants (1-on-1 contact)
+      // - Authenticated creator must be one of the participants
+      // - Referenced post must exist and be in ACTIVE or IN_CONTACT status
+      // - Post creator must be the other participant
+      // - Self-conversations about own post are prohibited
+      // - Both participants' public IDs verified against user profiles and unique reservations
+      // - Strict whitelist: only valid metadata fields permitted
+      // - Initial status must be ACTIVE
+      allow create: if isAuthenticated()
+                       && request.resource.data.keys().hasOnly([
+                           'conversationId', 'postId', 'participantUids',
+                           'participantPublicIds', 'createdAt', 'updatedAt',
+                           'status', 'lastMessage', 'lastMessageTimestamp',
+                           'lastMessageSenderUid', 'lastMessageId'
+                          ])
+                       && request.resource.data.keys().hasAll([
+                           'postId', 'participantUids', 'participantPublicIds',
+                           'createdAt', 'updatedAt', 'status'
+                          ])
+                       && request.resource.data.postId is string
+                       && request.resource.data.participantUids is list
+                       && request.resource.data.participantUids.size() == 2
+                       && request.resource.data.participantUids[0] != request.resource.data.participantUids[1]
+                       && request.auth.uid in request.resource.data.participantUids
+                       && postExists(request.resource.data.postId)
+                       && getPost(request.resource.data.postId).data.status in ['ACTIVE', 'IN_CONTACT']
+                       && getPost(request.resource.data.postId).data.createdByUid in request.resource.data.participantUids
+                       && request.auth.uid != getPost(request.resource.data.postId).data.createdByUid
+                       && request.resource.data.participantPublicIds is list
+                       && request.resource.data.participantPublicIds.size() == 2
+                       && userProfileMatchesPublicId(request.resource.data.participantUids[0], request.resource.data.participantPublicIds[0])
+                        && userProfileMatchesPublicId(request.resource.data.participantUids[1], request.resource.data.participantPublicIds[1])
+                        && request.resource.data.status == 'ACTIVE'
+                        && isServerTimestamp(request.resource.data.createdAt)
+                        && isServerTimestamp(request.resource.data.updatedAt)
+                        && (!('lastMessage' in request.resource.data) || request.resource.data.lastMessage == null)
+                        && (!('lastMessageTimestamp' in request.resource.data) || request.resource.data.lastMessageTimestamp == null)
+                        && (!('lastMessageSenderUid' in request.resource.data) || request.resource.data.lastMessageSenderUid == null)
+                        && (!('lastMessageId' in request.resource.data) || request.resource.data.lastMessageId == null);
+
+      // Metadata updates & lifecycle management:
+      // - Authenticated participant only
+      // - Strict whitelist prevents arbitrary field injection
+      // - Protected immutable fields: participantUids, participantPublicIds, postId, createdAt, conversationId
+      // - Server timestamp required for updatedAt
+      // - Branch 1: Atomic Preview Update (Message written in the SAME atomic batch)
+      //             Enforces lastMessageId, lastMessage text, lastMessageTimestamp, and lastMessageSenderUid match the message
+      // - Branch 2: Status updates (e.g. closing conversation allowed only if linked post is RETURNED or CLOSED)
+      allow update: if isAuthenticated()
+                       && request.auth.uid in resource.data.participantUids
+                       && request.resource.data.keys().hasOnly([
+                           'conversationId', 'postId', 'participantUids',
+                           'participantPublicIds', 'createdAt', 'updatedAt',
+                           'status', 'lastMessage', 'lastMessageTimestamp',
+                           'lastMessageSenderUid', 'lastMessageId'
+                          ])
+                       && request.resource.data.participantUids == resource.data.participantUids
+                       && request.resource.data.participantPublicIds == resource.data.participantPublicIds
+                       && request.resource.data.postId == resource.data.postId
+                       && request.resource.data.createdAt == resource.data.createdAt
+                       && (!('conversationId' in request.resource.data) || request.resource.data.conversationId == resource.data.conversationId)
+                       && isServerTimestamp(request.resource.data.updatedAt)
+                       && (
+                           // Branch 1: Atomic Preview Update (Message written in the SAME atomic batch)
+                           (resource.data.status == 'ACTIVE'
+                            && request.resource.data.status == 'ACTIVE'
+                            && ('lastMessageId' in request.resource.data)
+                            && request.resource.data.lastMessageId is string
+                            && request.resource.data.lastMessageId.size() > 0
+                            && existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId))
+                            && getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.conversationId == conversationId
+                            && getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.senderUid == request.auth.uid
+                            && request.resource.data.lastMessageSenderUid == request.auth.uid
+                            && request.resource.data.lastMessage == getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.text
+                            && request.resource.data.lastMessage.size() > 0
+                            && request.resource.data.lastMessage.size() <= 2000
+                            && isServerTimestamp(request.resource.data.lastMessageTimestamp)
+                            && request.resource.data.lastMessageTimestamp == getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.createdAt
+                            && (!('lastMessageTimestamp' in resource.data) || resource.data.lastMessageTimestamp == null || isMonotonic(request.resource.data.lastMessageTimestamp, resource.data.lastMessageTimestamp)))
+                           ||
+                           // Branch 2: Conversation status lifecycle (e.g. ARCHIVED or CLOSED)
+                           (request.resource.data.status in ['ACTIVE', 'ARCHIVED', 'CLOSED']
+                            && isValidConversationStatusTransition(resource.data.status, request.resource.data.status)
+                            && (request.resource.data.status != 'CLOSED'
+                                || !postExists(resource.data.postId)
+                                || getPost(resource.data.postId).data.status in ['RETURNED', 'CLOSED'])
+                            && (!('lastMessage' in request.resource.data) ? !('lastMessage' in resource.data) : request.resource.data.lastMessage == resource.data.lastMessage)
+                            && (!('lastMessageTimestamp' in request.resource.data) ? !('lastMessageTimestamp' in resource.data) : request.resource.data.lastMessageTimestamp == resource.data.lastMessageTimestamp)
+                            && (!('lastMessageSenderUid' in request.resource.data) ? !('lastMessageSenderUid' in resource.data) : request.resource.data.lastMessageSenderUid == resource.data.lastMessageSenderUid)
+                            && (!('lastMessageId' in request.resource.data) ? !('lastMessageId' in resource.data) : request.resource.data.lastMessageId == resource.data.lastMessageId))
+                         );
+
+      // Conversations cannot be deleted to maintain recovery audit trail
+      allow delete: if false;
+
+      // =======================================================================
+      // 5. CONVERSATION MESSAGES SUBCOLLECTION
+      // =======================================================================
+      match /messages/{messageId} {
+        // Only conversation participants can read messages
+        allow read: if isAuthenticated()
+                       && request.auth.uid in getConversation(conversationId).data.participantUids;
+
+        // Creation requirements:
+        // - Authenticated caller must be the senderUid
+        // - Sender must be an authorized participant in the parent conversation
+        // - Parent conversation must be ACTIVE (not CLOSED)
+        // - conversationId in payload must match parent conversation
+        // - Strict field whitelist (no unexpected fields)
+        // - Message text must be non-empty and within character limits (<= 2000)
+        // - senderPublicId verified against user profile and reservation
+        // - Server timestamp required for createdAt
+        // - ATOMIC PREVIEW INTEGRITY:
+        //   Parent conversation must be updated in the SAME atomic batch with this message's preview!
+        allow create: if isAuthenticated()
+                        && request.resource.data.keys().hasOnly([
+                            'messageId', 'conversationId', 'senderUid',
+                            'senderPublicId', 'text', 'createdAt'
+                           ])
+                        && request.resource.data.keys().hasAll([
+                            'conversationId', 'senderUid', 'senderPublicId',
+                            'text', 'createdAt'
+                           ])
+                        && request.resource.data.senderUid == request.auth.uid
+                        && request.auth.uid in getConversation(conversationId).data.participantUids
+                        && getConversation(conversationId).data.status == 'ACTIVE'
+                        && request.resource.data.conversationId == conversationId
+                        && request.resource.data.text is string
+                        && request.resource.data.text.size() > 0
+                        && request.resource.data.text.size() <= 2000
+                        && isServerTimestamp(request.resource.data.createdAt)
+                        && userProfileMatchesPublicId(request.auth.uid, request.resource.data.senderPublicId)
+                        && existsAfter(/databases/$(database)/documents/conversations/$(conversationId))
+                        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageId == messageId
+                        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessage == request.resource.data.text
+                        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageSenderUid == request.auth.uid
+                        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageTimestamp == request.resource.data.createdAt;
+
+        // Messages are immutable and cannot be edited or deleted once sent
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 6. RETURN WORKFLOW VERIFICATION RECORDS (MUTUAL CONFIRMATION MODEL)
+    // =========================================================================
+    match /return_records/{returnId} {
+      // Only the reporter or finder can read the return record
+      allow read: if isAuthenticated()
+                     && (request.auth.uid == resource.data.reporterUid || request.auth.uid == resource.data.finderUid);
+
+      // Creation requirements:
+      // - Authenticated caller must be either reporterUid or finderUid
+      // - reporterUid and finderUid must be distinct users
+      // - Associated post must exist and be in ACTIVE or IN_CONTACT status
+      // - Appropriate role mapping:
+      //     If post.type == 'LOST': post creator must be reporterUid
+      //     If post.type == 'FOUND': post creator must be finderUid
+      // - Both reporter and finder public IDs verified against user profiles and unique reservations
+      // - Strict field whitelist (prevents arbitrary injection)
+      // - Initial status must be PENDING
+      // - Both confirmation flags must initially be false
+      // - Confirmation timestamps and returnedAt MUST NOT be populated while status is PENDING
+      // - Server timestamps required for createdAt and updatedAt
+      allow create: if isAuthenticated()
+                        && request.resource.data.keys().hasOnly([
+                            'returnId', 'postId', 'reporterUid', 'finderUid',
+                            'reporterPublicId', 'finderPublicId', 'reporterConfirmed',
+                            'finderConfirmed', 'reporterConfirmedAt', 'finderConfirmedAt',
+                            'verificationCodeHash', 'status', 'returnedAt',
+                            'createdAt', 'updatedAt'
+                           ])
+                        && request.resource.data.keys().hasAll([
+                            'postId', 'reporterUid', 'finderUid',
+                            'reporterPublicId', 'finderPublicId',
+                            'status', 'createdAt', 'updatedAt'
+                           ])
+                        && request.resource.data.postId is string
+                        && request.resource.data.reporterUid is string
+                        && request.resource.data.finderUid is string
+                        && request.resource.data.reporterUid != request.resource.data.finderUid
+                        && (request.auth.uid == request.resource.data.reporterUid || request.auth.uid == request.resource.data.finderUid)
+                        && postExists(request.resource.data.postId)
+                        && getPost(request.resource.data.postId).data.status in ['ACTIVE', 'IN_CONTACT']
+                        && (getPost(request.resource.data.postId).data.type == 'LOST'
+                            ? getPost(request.resource.data.postId).data.createdByUid == request.resource.data.reporterUid
+                            : getPost(request.resource.data.postId).data.createdByUid == request.resource.data.finderUid)
+                        && userProfileMatchesPublicId(request.resource.data.reporterUid, request.resource.data.reporterPublicId)
+                        && userProfileMatchesPublicId(request.resource.data.finderUid, request.resource.data.finderPublicId)
+                        && request.resource.data.status == 'PENDING'
+                        && (!('reporterConfirmed' in request.resource.data) || request.resource.data.reporterConfirmed == false)
+                        && (!('finderConfirmed' in request.resource.data) || request.resource.data.finderConfirmed == false)
+                        && (!('reporterConfirmedAt' in request.resource.data) || request.resource.data.reporterConfirmedAt == null)
+                        && (!('finderConfirmedAt' in request.resource.data) || request.resource.data.finderConfirmedAt == null)
+                        && (!('returnedAt' in request.resource.data) || request.resource.data.returnedAt == null)
+                        && isServerTimestamp(request.resource.data.createdAt)
+                        && isServerTimestamp(request.resource.data.updatedAt)
+                        && (!('verificationCodeHash' in request.resource.data) || request.resource.data.verificationCodeHash == null || (request.resource.data.verificationCodeHash is string && request.resource.data.verificationCodeHash.size() <= 256));
+
+      // Mutual Confirmation & Cancellation Update requirements:
+      // - Only reporter or finder can update status
+      // - Terminal state protection: Current status MUST be PENDING (CONFIRMED and CANCELLED are terminal)
+      // - Protected immutable fields: postId, reporterUid, finderUid, reporterPublicId, finderPublicId, createdAt, returnId, verificationCodeHash
+      // - Server timestamp required for updatedAt
+      // - Branch 1: Safe Cancellation (either participant can cancel while PENDING; returnedAt cannot be populated)
+      // - Branch 2: Two-Party Mutual Confirmation & Atomic Linked Post Handover Gate:
+      //     - Reporter can ONLY set reporterConfirmed + reporterConfirmedAt (server timestamp on first confirmation)
+      //     - Finder can ONLY set finderConfirmed + finderConfirmedAt (server timestamp on first confirmation)
+      //     - Confirmation timestamps are IMMUTABLE once set (retries cannot alter confirmation times)
+      //     - First confirmation leaves status PENDING (returnedAt must remain null)
+      //     - CONFIRMED is only permitted when BOTH reporterConfirmed and finderConfirmed are true
+      //     - ATOMIC LINKED POST ENFORCEMENT:
+      //       The associated lost_found_posts document MUST be updated to RETURNED in the SAME atomic operation
+      //       with matching returnId, postId, role mappings, and returnedAt server timestamp!
+      allow update: if isAuthenticated()
+                        && (request.auth.uid == resource.data.reporterUid || request.auth.uid == resource.data.finderUid)
+                        && resource.data.status == 'PENDING'
+                        && request.resource.data.keys().hasOnly([
+                            'returnId', 'postId', 'reporterUid', 'finderUid',
+                            'reporterPublicId', 'finderPublicId', 'reporterConfirmed',
+                            'finderConfirmed', 'reporterConfirmedAt', 'finderConfirmedAt',
+                            'verificationCodeHash', 'status', 'returnedAt',
+                            'createdAt', 'updatedAt'
+                           ])
+                        && request.resource.data.postId == resource.data.postId
+                        && request.resource.data.reporterUid == resource.data.reporterUid
+                        && request.resource.data.finderUid == resource.data.finderUid
+                        && request.resource.data.reporterPublicId == resource.data.reporterPublicId
+                        && request.resource.data.finderPublicId == resource.data.finderPublicId
+                        && request.resource.data.createdAt == resource.data.createdAt
+                        && (!('returnId' in request.resource.data) || request.resource.data.returnId == resource.data.returnId)
+                        && (!('verificationCodeHash' in request.resource.data) || request.resource.data.verificationCodeHash == resource.data.verificationCodeHash)
+                        && isServerTimestamp(request.resource.data.updatedAt)
+                        && request.resource.data.status in ['PENDING', 'CONFIRMED', 'CANCELLED']
+                        && (
+                            // Branch 1: Safe Cancellation by either participant while PENDING
+                            (request.resource.data.status == 'CANCELLED'
+                             && (!('returnedAt' in request.resource.data) || request.resource.data.returnedAt == null)
+                             && (!('reporterConfirmed' in request.resource.data) ? !('reporterConfirmed' in resource.data) : request.resource.data.reporterConfirmed == resource.data.reporterConfirmed)
+                             && (!('finderConfirmed' in request.resource.data) ? !('finderConfirmed' in resource.data) : request.resource.data.finderConfirmed == resource.data.finderConfirmed)
+                             && (!('reporterConfirmedAt' in request.resource.data) ? !('reporterConfirmedAt' in resource.data) : request.resource.data.reporterConfirmedAt == resource.data.reporterConfirmedAt)
+                             && (!('finderConfirmedAt' in request.resource.data) ? !('finderConfirmedAt' in resource.data) : request.resource.data.finderConfirmedAt == resource.data.finderConfirmedAt))
+                            ||
+                            // Branch 2: Two-Party Mutual Confirmation Workflow & Atomic Post Handover
+                            (request.resource.data.status in ['PENDING', 'CONFIRMED']
+                             // Participant confirmation authorization:
+                             // If caller is reporter: can only set reporterConfirmed + reporterConfirmedAt
+                             && (request.auth.uid == resource.data.reporterUid
+                                 ? (request.resource.data.reporterConfirmed == true
+                                    && (('reporterConfirmed' in resource.data && resource.data.reporterConfirmed == true)
+                                        ? request.resource.data.reporterConfirmedAt == resource.data.reporterConfirmedAt
+                                        : isServerTimestamp(request.resource.data.reporterConfirmedAt))
+                                    && (!('finderConfirmed' in request.resource.data) ? !('finderConfirmed' in resource.data) : request.resource.data.finderConfirmed == resource.data.finderConfirmed)
+                                    && (!('finderConfirmedAt' in request.resource.data) ? !('finderConfirmedAt' in resource.data) : request.resource.data.finderConfirmedAt == resource.data.finderConfirmedAt))
+                                 : true)
+                             // If caller is finder: can only set finderConfirmed + finderConfirmedAt
+                             && (request.auth.uid == resource.data.finderUid
+                                 ? (request.resource.data.finderConfirmed == true
+                                    && (('finderConfirmed' in resource.data && resource.data.finderConfirmed == true)
+                                        ? request.resource.data.finderConfirmedAt == resource.data.finderConfirmedAt
+                                        : isServerTimestamp(request.resource.data.finderConfirmedAt))
+                                    && (!('reporterConfirmed' in request.resource.data) ? !('reporterConfirmed' in resource.data) : request.resource.data.reporterConfirmed == resource.data.reporterConfirmed)
+                                    && (!('reporterConfirmedAt' in request.resource.data) ? !('reporterConfirmedAt' in resource.data) : request.resource.data.reporterConfirmedAt == resource.data.reporterConfirmedAt))
+                                 : true)
+                             // State consistency & Atomic Linked Post Enforcement:
+                             // CONFIRMED is only allowed when BOTH flags are true AND linked post is atomically updated to RETURNED
+                             && ((request.resource.data.reporterConfirmed == true && request.resource.data.finderConfirmed == true)
+                                 ? (request.resource.data.status == 'CONFIRMED'
+                                    && isServerTimestamp(request.resource.data.returnedAt)
+                                    && isMonotonic(request.resource.data.returnedAt, request.resource.data.reporterConfirmedAt)
+                                    && isMonotonic(request.resource.data.returnedAt, request.resource.data.finderConfirmedAt)
+                                    && existsAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId))
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.status == 'RETURNED'
+                                    && ('returnId' in getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data)
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.returnId == returnId
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.returnedAt == request.time
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.returnedAt == request.resource.data.returnedAt
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.returnedByPublicId == resource.data.finderPublicId
+                                    && getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.returnedToPublicId == resource.data.reporterPublicId
+                                    && (getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.type == 'LOST'
+                                        ? getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.createdByUid == resource.data.reporterUid
+                                        : getAfter(/databases/$(database)/documents/lost_found_posts/$(request.resource.data.postId)).data.createdByUid == resource.data.finderUid))
+                                 : (request.resource.data.status == 'PENDING'
+                                    && (!('returnedAt' in request.resource.data) || request.resource.data.returnedAt == null)))
+                            )
+                           );
+
+      // Return records cannot be deleted once created
+      allow delete: if false;
+    }
+  }
+}
