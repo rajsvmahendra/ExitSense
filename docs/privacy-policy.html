@@ -352,7 +352,7 @@
           <strong>Firestore User Profile (<code>/users/{uid}</code>):</strong> Stores your <code>uid</code> / <code>userId</code>,
           assigned pseudonymous Recovery Public ID (<code>EXT-YYYY-XXXXX</code>), and a display name (sanitized from your
           account name or defaulted to <code>"ExitSense User"</code> during identity setup; optional profile fields supported
-          by security rules remain unused unless populated or scrubbed). Access rules restrict reads on <code>/users/{uid}</code>
+          by security rules remain unused unless populated). Access rules restrict reads on <code>/users/{uid}</code>
           strictly to the signed-in account owner.
         </li>
         <li>
@@ -511,24 +511,30 @@
         <li><strong>Guest / Local Reset:</strong> Clear all local items, places, history, Safety Zones, Digital Tourist ID, and AI Gateway preferences at any time via <strong>Settings &rarr; Clear all data</strong>, or uninstall the app.</li>
         <li><strong>Signed-In Account Deletion:</strong> Open <strong>Settings &rarr; Account &rarr; Delete Account</strong>. After two-step confirmation and recent Google Sign-In verification, the app performs the following client-side sequence:
           <ol>
+            <li>Records a permanent deletion marker (<code>/deletion_requests/{uid}</code>) in Cloud Firestore <strong>before</strong> any destructive cloud cleanup begins. Once created, this tombstone cannot be modified or deleted by the app or web client and prevents Recovery profile or Public ID recreation across all devices.</li>
             <li>Cancels any <code>PENDING</code> Return Handover records involving your account.</li>
             <li>Deletes standalone <code>ACTIVE</code> or <code>CLOSED</code> Recovery posts that have no conversations or active/confirmed handovers.</li>
             <li>Closes (<code>CLOSED</code>) and replaces <code>posterDisplayName</code> with <code>"Deleted User"</code> on any shared posts referenced by conversations or handovers so the other participant is not orphaned.</li>
             <li>Preserves completed <code>RETURNED</code> posts and <code>CONFIRMED</code> handover records to maintain audit integrity as enforced by Firestore rules.</li>
-            <li>Scrubs optional profile PII fields on <code>/users/{uid}</code> (setting <code>displayName</code> to <code>"Deleted User"</code> and clearing <code>name</code>, <code>email</code>, <code>photoUrl</code>, <code>phoneNumber</code>, <code>emergencyContact</code>, and <code>nationality</code>).</li>
-            <li>Deletes your Firebase Authentication account and wipes all local device storage (including any custom AI Gateway URL and API key) and active geofences.</li>
+            <li>Deletes your <code>/users/{uid}</code> profile document while leaving your <code>/public_ids/{publicId}</code> reservation permanently reserved so retired ExitSense IDs cannot be reclaimed or impersonated.</li>
+            <li>Deletes your Firebase Authentication account and wipes all local device storage (including any custom AI Gateway URL and API key), pending-deletion state, and active geofences only after Auth deletion succeeds.</li>
           </ol>
         </li>
       </ul>
 
       <div class="callout">
-        <strong>Current Server-Side Cleanup &amp; Web Portal Disclosure</strong>
-        While a server-side Cloud Functions deletion module (<code>functions/</code>) has been written in the source
-        repository, it is <strong>not currently deployed</strong> to production Firebase, and a hosted web-based account
-        deletion portal is not yet active. Consequently:
+        <strong>Retention Limits, Interrupted Deletions &amp; External Deletion Page Notice</strong>
+        While a server-side Cloud Functions deletion module (<code>functions/</code>) exists in the source repository,
+        it is <strong>not deployed</strong>. Account deletion operates client-side on Firebase's Spark architecture, and
+        an external self-service deletion page is prepared at
+        <a href="delete-account.html">delete-account.html</a> (<code>https://rajsvmahendra.github.io/ExitSense/delete-account.html</code>,
+        pending final deployment/publication and not yet live). Under current Firestore security rules:
         <ul>
-          <li>Client-side deletion cannot remove the underlying <code>/users/{uid}</code> or <code>/public_ids/{publicId}</code> document shells (Firestore client rules prohibit deleting them), nor can it rewrite historical display names inside already-<code>RETURNED</code> posts or immutable free-text messages already sent inside 1:1 chats.</li>
-          <li>An email address alone does not replace an automated external web deletion portal. If you no longer have access to the app or need manual assistance regarding cloud account deletion inquiries, contact <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a>.</li>
+          <li><strong>Permanent Tombstone &amp; Reserved Public IDs:</strong> Your <code>/deletion_requests/{uid}</code> marker and <code>/public_ids/{publicId}</code> reservation are permanently retained and cannot be modified or deleted by client apps or browsers.</li>
+          <li><strong>If Deletion Is Interrupted:</strong> If network connectivity drops or the flow stops before Firebase Authentication deletion succeeds, your deletion remains <strong>pending (not completed)</strong>. Because <code>/deletion_requests/{uid}</code> is already in place, the same Firebase UID cannot resume or recreate a Recovery profile on any device—you must <strong>retry account deletion</strong> in the app (or via the web deletion page once published) to finish removing your Firebase Auth account.</li>
+          <li><strong>Shared Records May Remain:</strong> Shared conversations, immutable 1:1 chat messages, and completed (<code>RETURNED</code> / <code>CONFIRMED</code>) handover records may remain retained for peer and audit integrity. Client deletion also cannot rewrite legacy <code>posterDisplayName</code> values on already-<code>RETURNED</code> posts.</li>
+          <li><strong>On-Device Data:</strong> Local device data cannot be wiped remotely from a browser and must be cleared on-device via <strong>Settings &rarr; Clear all data</strong> or by uninstalling the app.</li>
+          <li><strong>Support:</strong> If you cannot access the app or need assistance regarding cloud account deletion inquiries, contact <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a>.</li>
         </ul>
       </div>
     </section>
