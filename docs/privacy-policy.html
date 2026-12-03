@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExitSense Privacy Policy</title>
+  <meta name="description" content="Privacy Policy for ExitSense (com.rajsv.exitsense) — detailing local on-device storage, permissions, Recovery Network, optional AI features, retention, and account deletion.">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #e2e8f0;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-muted: #1e293b;
+        --text: #f1f5f9;
+        --text-secondary: #94a3b8;
+        --accent: #60a5fa;
+        --accent-soft: #172554;
+        --border: #1f2937;
+        --warn-bg: #271b06;
+        --warn-border: #78350f;
+        --warn-text: #fcd34d;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 24px 16px 56px;
+    }
+
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+      margin-bottom: 20px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .meta strong {
+      color: var(--text);
+    }
+
+    nav.toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      margin-bottom: 20px;
+    }
+
+    nav.toc h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    nav.toc ul {
+      margin: 0;
+      padding-left: 18px;
+      columns: 2;
+      column-gap: 24px;
+    }
+
+    @media (max-width: 600px) {
+      nav.toc ul {
+        columns: 1;
+      }
+      header.hero, section.card {
+        padding: 20px 18px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+    }
+
+    nav.toc a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 14px;
+    }
+
+    nav.toc a:hover {
+      text-decoration: underline;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 16px;
+      color: var(--text);
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--text);
+    }
+
+    p:last-child, ul:last-child {
+      margin-bottom: 0;
+    }
+
+    ul {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+      background: var(--surface-muted);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .callout {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      font-size: 14.5px;
+    }
+
+    .callout strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <span class="badge">Android App Privacy Policy</span>
+      <h1>ExitSense Privacy Policy</h1>
+      <p class="meta">
+        <strong>Application:</strong> ExitSense (<code>com.rajsv.exitsense</code>)<br>
+        <strong>Effective Date:</strong> December 3, 2026 &middot;
+        <strong>Last Updated:</strong> December 3, 2026<br>
+        <strong>Developer Contact:</strong> <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a>
+      </p>
+    </header>
+
+    <nav class="toc" aria-label="Table of contents">
+      <h2>Contents</h2>
+      <ul>
+        <li><a href="#overview">1. Overview &amp; Storage Model</a></li>
+        <li><a href="#local-data">2. Local-Only On-Device Data</a></li>
+        <li><a href="#location">3. Location &amp; Background Location</a></li>
+        <li><a href="#cloud-recovery">4. Sign-In &amp; Recovery Network (Cloud)</a></li>
+        <li><a href="#ai-voice">5. Optional AI Assistant &amp; Voice Input</a></li>
+        <li><a href="#permissions">6. App Permissions Summary</a></li>
+        <li><a href="#third-parties">7. Third-Party Services &amp; Security</a></li>
+        <li><a href="#retention-deletion">8. Data Retention &amp; Account Deletion</a></li>
+        <li><a href="#children-changes">9. Children's Privacy &amp; Policy Updates</a></li>
+        <li><a href="#contact">10. Contact</a></li>
+      </ul>
+    </nav>
+
+    <section class="card" id="overview">
+      <h2>1. Overview &amp; Storage Model</h2>
+      <p>
+        ExitSense (<code>com.rajsv.exitsense</code>) is designed with a local-first architecture. Core reminder
+        features—checklist items, Saved Places geofences, reminder history, Tourist Safety zones, and the Digital Tourist
+        ID—operate locally on your device without requiring an account. You can use the app in <strong>Guest mode</strong>
+        without signing in.
+      </p>
+      <p>
+        Cloud data transmission occurs only when you choose to sign in with Google for the <strong>Recovery Network</strong>
+        (Lost &amp; Found), enable an external <strong>AI Assistant Gateway</strong> (or build with an OpenAI API key),
+        or trigger system services such as device geocoding or speech recognition.
+      </p>
+    </section>
+
+    <section class="card" id="local-data">
+      <h2>2. Local-Only On-Device Data</h2>
+      <p>
+        The following information is stored locally on your Android device (using Jetpack DataStore and local preferences)
+        and is <strong>not uploaded</strong> to ExitSense cloud databases:
+      </p>
+      <ul>
+        <li><strong>Checklist Items &amp; Reminder Triggers:</strong> Item names, categories, importance levels, and reminder conditions.</li>
+        <li><strong>Saved Places &amp; Geofences:</strong> Custom place names, coordinates, radii, and leave-behind alert state.</li>
+        <li><strong>Reminder History &amp; Statistics:</strong> Local logs of triggered reminders and outcomes.</li>
+        <li><strong>Tourist Safety Zones:</strong> User-configured safety zone boundaries, local safety status, and local safety alerts.</li>
+        <li><strong>Digital Tourist ID:</strong> Emergency identity card details entered by you are kept strictly on your device.</li>
+        <li><strong>App Settings &amp; AI Preferences:</strong> Theme, language, biometric app-lock toggle, and any custom AI Gateway URL, model, or API key you enter.</li>
+      </ul>
+      <p>
+        ExitSense disables Android cloud Auto Backup (<code>android:allowBackup="false"</code>) and excludes
+        <code>sharedpref</code>, <code>database</code>, and <code>file datastore</code> directories in both
+        <code>backup_rules.xml</code> and <code>data_extraction_rules.xml</code> to prevent unencrypted local storage
+        from being included in system cloud backups or device transfers.
+      </p>
+    </section>
+
+    <section class="card" id="location">
+      <h2>3. Location, Background Location &amp; Geocoding</h2>
+      <h3>Saved Places &amp; Tourist Safety (Local Processing)</h3>
+      <p>
+        When you grant <code>ACCESS_FINE_LOCATION</code> and <code>ACCESS_COARSE_LOCATION</code>, ExitSense uses Google
+        Play Services <code>GeofencingClient</code> to monitor Saved Places and Tourist Safety zones on your device.
+        If you explicitly accept the prominent in-app background location disclosure and grant
+        <code>ACCESS_BACKGROUND_LOCATION</code> ("Allow all the time"), Saved Places geofences evaluate exit events
+        even when the app is closed or not in use so leave-behind reminders fire reliably.
+      </p>
+      <p>
+        Precise GPS coordinates for Saved Places and Tourist Safety zones are <strong>not uploaded</strong> to ExitSense's
+        Firestore database.
+      </p>
+
+      <h3>Recovery Network Location (Approximate Cloud Sharing)</h3>
+      <p>
+        The Recovery Network <strong>never</strong> requires or uses background location. If you tap <em>"Use Current Area"</em>
+        when creating a Lost or Found post, ExitSense performs a one-time foreground location check and automatically
+        rounds the coordinates to <strong>2 decimal places (approximately 1.1 km precision)</strong> via
+        <code>PostLocation.toApproximate()</code> before writing to Firestore. Exact GPS precision and device accuracy
+        fields are stripped from the Recovery post payload.
+      </p>
+
+      <h3>System Geocoder Service</h3>
+      <p>
+        When you look up an area name or resolve coordinates into a readable neighborhood label (in Saved Places or when
+        posting on Recovery Network), ExitSense invokes Android's built-in <code>Geocoder</code> API. Your device's
+        operating system sends those coordinates or search queries to the platform geocoding provider (typically Google
+        Location Services) to return readable place names.
+      </p>
+    </section>
+
+    <section class="card" id="cloud-recovery">
+      <h2>4. Google Sign-In &amp; Recovery Network (Cloud Data)</h2>
+      <p>
+        Signing in with Google is optional and used exclusively for cloud-backed Recovery Network features. Guest mode users
+        cannot publish posts or send Recovery messages and do not create Firebase Auth or Firestore records.
+      </p>
+
+      <h3>Account &amp; Identity Data</h3>
+      <ul>
+        <li>
+          <strong>Firebase Authentication:</strong> Signing in with Google provides your Firebase User ID (<code>uid</code>),
+          Google email address, display name, and profile photo URL (where available) to Firebase Authentication.
+        </li>
+        <li>
+          <strong>Firestore User Profile (<code>/users/{uid}</code>):</strong> Stores your <code>uid</code> / <code>userId</code>,
+          assigned pseudonymous Recovery Public ID (<code>EXT-YYYY-XXXXX</code>), and a display name (sanitized from your
+          account name or defaulted to <code>"ExitSense User"</code> during identity setup; optional profile fields supported
+          by security rules remain unused unless populated or scrubbed). Access rules restrict reads on <code>/users/{uid}</code>
+          strictly to the signed-in account owner.
+        </li>
+        <li>
+          <strong>Public ID Reservations (<code>/public_ids/{publicId}</code>):</strong> Stores the reserved public ID string,
+          owning <code>uid</code>, and creation timestamp. Access rules permit single-document reads only by the owner and deny
+          collection listing, preventing third parties from enumerating or mapping masked IDs back to account UIDs.
+        </li>
+      </ul>
+
+      <h3>Recovery Posts (<code>/lost_found_posts/{postId}</code>)</h3>
+      <ul>
+        <li>
+          Posts contain item title, category, description, type (<code>LOST</code> or <code>FOUND</code>), post status
+          (<code>ACTIVE</code>, <code>IN_CONTACT</code>, <code>RETURNED</code>, <code>CLOSED</code>), timestamps,
+          approximate rounded coordinates and neighborhood label, <code>createdByUid</code>, <code>creatorPublicId</code>,
+          and <code>posterDisplayName</code>.
+        </li>
+        <li>
+          <strong>UI Masking vs. Raw Database Visibility:</strong> In the ExitSense interface, posts display a masked
+          ExitSense ID (<code>EXT-&bull;&bull;XXXX</code>) and newly created or edited posts write the generic label
+          <code>"ExitSense Member"</code> into <code>posterDisplayName</code>. However, Firestore security rules allow any
+          authenticated user to read documents in <code>/lost_found_posts</code>, so raw fields stored in those documents
+          (including <code>createdByUid</code>, <code>creatorPublicId</code>, rounded location, and any historical
+          <code>posterDisplayName</code> values present on older posts) are technically accessible to signed-in app clients.
+        </li>
+        <li>
+          <strong>Item Photos:</strong> Although the Firebase Storage SDK is included in the build dependencies and
+          owner-scoped <code>storage.rules</code> exist in the source code, Cloud Storage photo uploads are disabled in
+          this release (posts submit an empty image list) because Firebase Storage is not provisioned for this project.
+        </li>
+      </ul>
+
+      <h3>Private 1-on-1 Recovery Chats &amp; Return Handovers</h3>
+      <ul>
+        <li>
+          <strong>Conversations (<code>/conversations/{id}/messages</code>):</strong> Restricted by Firestore security rules
+          strictly to the two conversation participants (the post creator and the contacting user). Messages are immutable
+          once sent—neither participant can edit or delete messages through client rules.
+        </li>
+        <li>
+          <strong>Handover Verification Records (<code>/return_records/{id}</code>):</strong> Accessible only to the
+          participating Reporter and Finder to coordinate mutual return confirmation.
+        </li>
+      </ul>
+
+      <div class="callout">
+        <strong>Important Privacy &amp; Encryption Notice</strong>
+        All communication with Firebase uses HTTPS/TLS encryption in transit, and data is stored by Google Cloud
+        Firestore with Google's server-side encryption at rest. However, Recovery messages, posts, and handover records are
+        <strong>not end-to-end encrypted</strong>. Do not share phone numbers, residential addresses, government ID numbers,
+        or financial information in Recovery posts or chat messages.
+      </div>
+    </section>
+
+    <section class="card" id="ai-voice">
+      <h2>5. Optional AI Assistant &amp; Voice Input</h2>
+      <h3>AI Assistant &amp; Gateway Transmissions</h3>
+      <p>
+        ExitSense works without connecting any external AI provider: when AI Gateway mode is disabled (the default state),
+        Assistant queries are handled locally on your device using your local app data.
+      </p>
+      <ul>
+        <li>
+          <strong>Custom / External AI Gateway (<code>AiApiConfig</code>):</strong> If you explicitly enable AI Gateway mode
+          in Settings and enter an OpenAI-compatible gateway URL (and optional API key), submitting an Assistant request sends
+          your prompt text, preferred language, local date/time, saved place names, relevant checklist item names/locations/importance
+          levels, and Tourist Safety summary (<code>score</code>, <code>riskLevel</code>, <code>zoneName</code>,
+          <code>zoneType</code>, <code>advisory</code>) to your configured endpoint via HTTPS (or local loopback HTTP
+          strictly on <code>localhost</code> / <code>127.0.0.1</code> / <code>10.0.2.2</code> for local developer testing).
+          Any data sent to a custom gateway is governed by the privacy practices of that gateway's operator.
+        </li>
+        <li>
+          <strong>OpenAI Integration (<code>AIRepository</code>):</strong> If a build supplies an <code>OPENAI_API_KEY</code>
+          at build time and automated exit prioritization runs, location context (<code>id</code>, <code>name</code>,
+          <code>address</code>), item metadata, and recent reminder history summaries are sent over HTTPS to
+          <code>https://api.openai.com/v1/chat/completions</code> (<code>gpt-4o-mini</code>). Standard release builds do
+          not include an OpenAI API key unless configured at build time.
+        </li>
+      </ul>
+
+      <h3>Microphone &amp; Voice Recognition</h3>
+      <p>
+        <code>RECORD_AUDIO</code> permission is requested only when you tap voice input inside the Assistant. ExitSense uses
+        Android's <code>SpeechRecognizer</code> API, preferring the Google speech recognition service when installed on your
+        device (or falling back to your device's default speech recognition service). ExitSense does not record, save, or
+        upload audio files to Firebase, but spoken audio processed by the device or Google speech recognition service is
+        subject to Google / Android OS speech privacy terms and your device's offline/online speech settings.
+      </p>
+    </section>
+
+    <section class="card" id="permissions">
+      <h2>6. Android Permissions Declared</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Permission</th>
+              <th>Purpose in ExitSense</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>ACCESS_FINE_LOCATION</code><br><code>ACCESS_COARSE_LOCATION</code></td>
+              <td>Local geofence triggers for Saved Places and Tourist Safety zones; foreground address lookup; optional ~1.1 km rounded area on Recovery posts.</td>
+            </tr>
+            <tr>
+              <td><code>ACCESS_BACKGROUND_LOCATION</code></td>
+              <td>Optional background geofence evaluation for Saved Places leave-behind reminders after explicit in-app disclosure consent. Not used by Recovery Network.</td>
+            </tr>
+            <tr>
+              <td><code>POST_NOTIFICATIONS</code></td>
+              <td>Delivering leave-behind reminders and Tourist Safety zone alerts.</td>
+            </tr>
+            <tr>
+              <td><code>RECEIVE_BOOT_COMPLETED</code></td>
+              <td>Re-registering local Saved Places and Tourist Safety geofences automatically after device reboot.</td>
+            </tr>
+            <tr>
+              <td><code>VIBRATE</code></td>
+              <td>Notification haptic alerts for exit reminders.</td>
+            </tr>
+            <tr>
+              <td><code>INTERNET</code></td>
+              <td>Optional Google Sign-In, Firebase Auth, Cloud Firestore Recovery Network, system Geocoder/Speech services, and optional AI Gateway requests.</td>
+            </tr>
+            <tr>
+              <td><code>RECORD_AUDIO</code></td>
+              <td>On-demand voice queries in the AI Assistant via Android <code>SpeechRecognizer</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="third-parties">
+      <h2>7. Third-Party Services &amp; Security Controls</h2>
+      <p>Depending on the features you choose to use, ExitSense interacts with:</p>
+      <ul>
+        <li><strong>Google Play Services (Auth &amp; Location):</strong> Google Sign-In and on-device geofencing (<a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a>).</li>
+        <li><strong>Firebase Authentication &amp; Cloud Firestore (Google LLC):</strong> Account session management and Recovery Network storage (<a href="https://firebase.google.com/support/privacy" rel="noopener noreferrer">Firebase Privacy Information</a>).</li>
+        <li><strong>Android OS Geocoder &amp; Speech Recognition Services:</strong> Address lookup and voice-to-text transcription when invoked.</li>
+        <li><strong>OpenAI / User-Configured AI Gateway:</strong> Only when enabled/configured by you or supplied at build time.</li>
+      </ul>
+      <p>
+        Network traffic enforces HTTPS via <code>android:usesCleartextTraffic="false"</code> and
+        <code>network_security_config.xml</code> (permitting unencrypted HTTP only for local loopback addresses
+        <code>localhost</code>, <code>127.0.0.1</code>, and <code>10.0.2.2</code> during developer testing). Local device
+        access can optionally be gated behind Android Biometric authentication in Settings.
+      </p>
+    </section>
+
+    <section class="card" id="retention-deletion">
+      <h2>8. Data Retention &amp; Account Deletion</h2>
+      <h3>How to Delete Data In-App</h3>
+      <ul>
+        <li><strong>Guest / Local Reset:</strong> Clear all local items, places, history, Safety Zones, Digital Tourist ID, and AI Gateway preferences at any time via <strong>Settings &rarr; Clear all data</strong>, or uninstall the app.</li>
+        <li><strong>Signed-In Account Deletion:</strong> Open <strong>Settings &rarr; Account &rarr; Delete Account</strong>. After two-step confirmation and recent Google Sign-In verification, the app performs the following client-side sequence:
+          <ol>
+            <li>Cancels any <code>PENDING</code> Return Handover records involving your account.</li>
+            <li>Deletes standalone <code>ACTIVE</code> or <code>CLOSED</code> Recovery posts that have no conversations or active/confirmed handovers.</li>
+            <li>Closes (<code>CLOSED</code>) and replaces <code>posterDisplayName</code> with <code>"Deleted User"</code> on any shared posts referenced by conversations or handovers so the other participant is not orphaned.</li>
+            <li>Preserves completed <code>RETURNED</code> posts and <code>CONFIRMED</code> handover records to maintain audit integrity as enforced by Firestore rules.</li>
+            <li>Scrubs optional profile PII fields on <code>/users/{uid}</code> (setting <code>displayName</code> to <code>"Deleted User"</code> and clearing <code>name</code>, <code>email</code>, <code>photoUrl</code>, <code>phoneNumber</code>, <code>emergencyContact</code>, and <code>nationality</code>).</li>
+            <li>Deletes your Firebase Authentication account and wipes all local device storage (including any custom AI Gateway URL and API key) and active geofences.</li>
+          </ol>
+        </li>
+      </ul>
+
+      <div class="callout">
+        <strong>Current Server-Side Cleanup &amp; Web Portal Disclosure</strong>
+        While a server-side Cloud Functions deletion module (<code>functions/</code>) has been written in the source
+        repository, it is <strong>not currently deployed</strong> to production Firebase, and a hosted web-based account
+        deletion portal is not yet active. Consequently:
+        <ul>
+          <li>Client-side deletion cannot remove the underlying <code>/users/{uid}</code> or <code>/public_ids/{publicId}</code> document shells (Firestore client rules prohibit deleting them), nor can it rewrite historical display names inside already-<code>RETURNED</code> posts or immutable free-text messages already sent inside 1:1 chats.</li>
+          <li>An email address alone does not replace an automated external web deletion portal. If you no longer have access to the app or need manual assistance regarding cloud account deletion inquiries, contact <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card" id="children-changes">
+      <h2>9. Children's Privacy &amp; Policy Changes</h2>
+      <p>
+        ExitSense is not directed to children under 13 (or the minimum age required in your jurisdiction) and does not
+        knowingly collect personal information from children. If you believe a child has submitted personal data through
+        Recovery Network or Google Sign-In, please contact <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a>.
+      </p>
+      <p>
+        We may update this Privacy Policy when app features, SDKs, or backend infrastructure change (for example, when
+        server-side Cloud Functions or photo uploads are activated). Updates will be posted on this page with an updated
+        <em>Last Updated</em> date.
+      </p>
+    </section>
+
+    <section class="card" id="contact">
+      <h2>10. Contact</h2>
+      <p>
+        For privacy questions, data-handling requests, or feedback regarding ExitSense (<code>com.rajsv.exitsense</code>),
+        contact the developer at:
+      </p>
+      <p>
+        <strong>Email:</strong> <a href="mailto:rajsvmahendra@gmail.com">rajsvmahendra@gmail.com</a><br>
+        <strong>Repository:</strong> <a href="https://github.com/rajsvmahendra/ExitSense" rel="noopener noreferrer">https://github.com/rajsvmahendra/ExitSense</a>
+      </p>
+    </section>
+
+    <footer>
+      ExitSense &middot; Package <code>com.rajsv.exitsense</code> &middot; Effective December 3, 2026
+    </footer>
+  </main>
+</body>
+</html>
